@@ -15,18 +15,39 @@ const tools = {
 }
 
 
-export function executeTool(toolName: keyof typeof tools, args: unknown) {
-  const tool = tools[toolName]
+export function executeTool(toolName: string, args: unknown, allowedTools: string[]) {
+  const tool = Object.entries(tools)
+  .find(([name]) => name === toolName)?.[1]; // ele vai transformar o objeto em pares chaves {a, b}, buscando pelo primeiro nome, se não for encontrado, retornara undefined
 
   if (!tool) {
-    throw new Error(`Ferramenta "${String(toolName)}" não encontrada`)
+    return {
+      success: false,
+      error: {
+        code: "TOOL_NOT_FOUND",
+        message: "A ferramenta solicitada não foi encontrada"
+      }
+    }
+  }
+
+  if(!allowedTools.includes(toolName)) {
+    return {
+      success: false,
+      error: {
+        code: "TOOL_NOT_ALLOWED",
+        message: "O uso da ferramenta solicitada não é autorizada"
+      }
+    }
   }
 
   const result = tool.parameters.safeParse(args)
 
   if(!result.success) {
-    console.log(result.error.issues)
-    return
+    return {  
+      success: false,
+      error: {
+        code: "INVALID_ARGUMENTS",
+        message: "Os argumentos fornecidos são inválidos."
+    }}
   }
 
   const {operation, a, b} = result.data
@@ -34,8 +55,28 @@ export function executeTool(toolName: keyof typeof tools, args: unknown) {
   const operationFunction = tool.operations[operation]
 
   if(typeof operationFunction !== "function") {
-   throw new Error("A operação requisitada não existe")
+   return {
+    success: false,
+    error: {
+      code: "OPERATION_NOT_FOUND",
+      message: "A operação requisitada não existe."
+    }
+   }
   }
 
-  return operationFunction(a, b)
+  try {
+    const data = operationFunction(a, b)
+    return {
+      success: true,
+      data
+    }
+  } catch (err) {
+    return {
+      success: false,
+      error: {
+        code: "EXECUTION_ERROR",
+        message: err instanceof Error ? err.message : "Erro ao executar a operação."
+      }
+    }
+  }
 }
