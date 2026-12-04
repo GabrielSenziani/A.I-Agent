@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { GoogleGenAI } from "@google/genai";
 import { calculatorSchema } from "./tools/schemas.js";
-import { z } from "zod";
+import { output, z } from "zod";
 import { executeTool } from "./tools/registry.js";
 
 const apiKey = process.env.GEMINI_API_KEY;
@@ -19,9 +19,11 @@ async function main() {
     description: "Realiza operações matemáticas básicas.",
     parametersJsonSchema: z.toJSONSchema(calculatorSchema)
 };
+  const userPrompt = "Quanto é 125 vezes 48?";
+
   const response = await ai.models.generateContent({
     model,
-    contents: "Quanto é 125 vezes 48?",
+    contents: userPrompt,
     config: {
         tools: [
             {
@@ -32,6 +34,7 @@ async function main() {
         ]
     }
 });
+const originalContent = response.candidates?.[0]?.content
 
 const functionCalls = response.functionCalls
 
@@ -56,8 +59,42 @@ const functionCalls = response.functionCalls
 
   const result = executeTool(functionCall.name, functionCall.args, allowedTools)
 
+  const contents = [ {
+    role: "user",
+    parts: [{ text: userPrompt }]
+  },
+  {
+    role: "model",
+    parts: originalContent?.parts},
+    {
+    role: "user",
+    parts: [
+      {
+      functionResponse: {
+        name: functionCall.name,
+        response: { 
+          output: result
+         }
+        }
+      }   
+     ]
+    },
+]
 
-console.log(result);
+const finalResponse = await ai.models.generateContent({
+  model,
+  contents,
+  config: {
+    tools: [{
+      functionDeclarations: [
+        calculatorDeclaration
+      ]
+    }]
+  }
+})
+
+
+console.log(finalResponse.text);
   }
 
 main();
